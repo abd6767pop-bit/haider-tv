@@ -17,7 +17,9 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Unzip
-        run: unzip -q project.zip -d launcher
+        run: |
+          unzip -q project.zip -d launcher
+          sed -i '/import androidx.compose.ui.input.key.nativeKeyEvent/d' launcher/app/src/main/java/com/haider/tv/launcher/MainActivity.kt
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
