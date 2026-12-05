@@ -16,8 +16,242 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Unzip
-        run: unzip -q project.zip -d launcher
+      - name: Unzip and patch
+        run: |
+          unzip -q project.zip -d launcher
+          D=launcher/app/src/main/java/com/haider/tv/launcher
+          M=launcher/app/src/main/AndroidManifest.xml
+          sed -i '/import androidx.compose.ui.input.key.nativeKeyEvent/d' $D/MainActivity.kt
+          sed -i 's/Color(0xFF111827)/Color(0xFF0D1119)/g; s/Color(0xFF05070C)/Color(0xFF080B11)/g' $D/MainActivity.kt
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />#' $M
+          sed -i 's/Pill("القرآن") { onQuran() }/WifiIndicator()\n            Pill("القرآن") { onQuran() }/' $D/MainActivity.kt
+          sed -i 's/QuranScreen { screen/QuranScreen2 { screen/' $D/MainActivity.kt
+          python3 - <<'PY'
+          import pathlib, re
+
+          root = pathlib.Path("launcher/app/src/main/java")
+          ajami_entry = 'Reciter("أحمد العجمي", "https://server10.mp3quran.net/ajm/", (1..114).toList())'
+
+          for kt in root.rglob("*.kt"):
+              if kt.name in ("Wifi.kt", "Quran2.kt"):
+                  continue
+              txt = kt.read_text(encoding="utf-8", errors="ignore")
+              if "أحمد العجمي" in txt or "server10.mp3quran.net/ajm" in txt:
+                  continue
+              if "fun fetchReciters" in txt or "Reciter(" in txt:
+                  m = re.search(r'(listOf\s*\(|mutableListOf\s*\()', txt)
+                  if m:
+                      idx = m.end()
+                      txt = txt[:idx] + f"\n    {ajami_entry}," + txt[idx:]
+                      kt.write_text(txt, encoding="utf-8")
+                      break
+          PY
+          cat > $D/Wifi.kt <<'EOF'
+          package com.haider.tv.launcher
+
+          import android.content.Context
+          import android.net.ConnectivityManager
+          import android.net.NetworkCapabilities
+          import android.net.wifi.WifiManager
+          import android.os.Build
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.platform.LocalLifecycleOwner
+          import androidx.compose.ui.unit.dp
+          import androidx.lifecycle.Lifecycle
+          import androidx.lifecycle.repeatOnLifecycle
+          import kotlinx.coroutines.delay
+
+          fun netLevel(c: Context): Int {
+              try {
+                  val cm = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                  if (Build.VERSION.SDK_INT >= 23) {
+                      val n = cm.activeNetwork ?: return -1
+                      val caps = cm.getNetworkCapabilities(n) ?: return -1
+                      if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return -1
+                      if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return 4
+                      if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                          val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                          @Suppress("DEPRECATION")
+                          return WifiManager.calculateSignalLevel(wm.connectionInfo.rssi, 5)
+                      }
+                      return 4
+                  } else {
+                      @Suppress("DEPRECATION")
+                      val ni = cm.activeNetworkInfo
+                      return if (ni != null && ni.isConnected) 4 else -1
+                  }
+              } catch (e: Exception) {
+                  return -1
+              }
+          }
+
+          @Composable
+          fun WifiIndicator() {
+              val ctx = LocalContext.current
+              val owner = LocalLifecycleOwner.current
+              var level by remember { mutableStateOf(-1) }
+              LaunchedEffect(Unit) {
+                  owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                      while (true) {
+                          level = netLevel(ctx)
+                          delay(5000)
+                      }
+                  }
+              }
+              Row(
+                  Modifier.height(40.dp).padding(horizontal = 6.dp),
+                  verticalAlignment = Alignment.Bottom,
+                  horizontalArrangement = Arrangement.spacedBy(3.dp)
+              ) {
+                  for (i in 0 until 5) {
+                      Box(
+                          Modifier.width(5.dp).height((8 + i * 6).dp)
+                              .clip(RoundedCornerShape(2.dp))
+                              .background(if (i <= level) Color.White else Color(0x33FFFFFF))
+                      )
+                  }
+              }
+          }
+          EOF
+          cat > $D/Quran2.kt <<'EOF2'
+          package com.haider.tv.launcher
+
+          import androidx.activity.compose.BackHandler
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.text.BasicTextField
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.focus.onFocusChanged
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.SolidColor
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+
+          fun norm(s: String): String = s
+              .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+              .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+              .replace('ى', 'ي').replace('ة', 'ه')
+              .lowercase().trim()
+
+          @Composable
+          fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
+              var f by remember { mutableStateOf(false) }
+              val shape = RoundedCornerShape(10.dp)
+              Box(
+                  Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                      .clip(shape)
+                      .background(Color(0x14FFFFFF))
+                      .border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x22FFFFFF), shape)
+                      .padding(horizontal = 16.dp, vertical = 10.dp)
+              ) {
+                  if (value.isEmpty()) Text(hint, color = Color(0x66FFFFFF), fontSize = 20.sp)
+                  BasicTextField(
+                      value = value,
+                      onValueChange = onChange,
+                      singleLine = true,
+                      textStyle = TextStyle(color = Color.White, fontSize = 20.sp),
+                      cursorBrush = SolidColor(Color.White),
+                      modifier = Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }
+                  )
+              }
+          }
+
+          @Composable
+          fun QuranScreen2(onBack: () -> Unit) {
+              BackHandler(onBack = onBack)
+              var reciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
+              var loading by remember { mutableStateOf(true) }
+              var sel by remember { mutableStateOf<Reciter?>(null) }
+              var cur by remember { mutableIntStateOf(0) }
+              var status by remember { mutableStateOf("") }
+              var q1 by remember { mutableStateOf("") }
+              var q2 by remember { mutableStateOf("") }
+
+              LaunchedEffect(Unit) {
+                  reciters = fetchReciters()
+                  loading = false
+                  sel = reciters.firstOrNull()
+              }
+
+              fun playSurah(n: Int) {
+                  val r = sel ?: return
+                  cur = n
+                  QuranPlayer.play(r.server + "%03d.mp3".format(n)) { s ->
+                      status = when (s) {
+                          "loading" -> "جارٍ التحميل..."
+                          "playing" -> "يعمل الآن"
+                          "error" -> "تعذّر التشغيل"
+                          else -> ""
+                      }
+                      if (s == "done") {
+                          val next = r.surahs.filter { it > n }.minOrNull()
+                          if (next != null) playSurah(next)
+                      }
+                  }
+              }
+
+              val shownReciters = reciters.filter { q1.isBlank() || norm(it.name).contains(norm(q1)) }
+              val shownSurahs = (1..114).filter { n ->
+                  (sel?.surahs.isNullOrEmpty() || n in sel!!.surahs) &&
+                      (q2.isBlank() || norm(SURAH[n - 1]).contains(norm(q2)) || n.toString() == q2.trim())
+              }
+
+              Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0D1119), Color.Black))).padding(40.dp)) {
+                  Column {
+                      Text("القرآن الكريم", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                      Spacer(Modifier.padding(6.dp))
+                      if (loading) {
+                          Text("جارٍ تحميل القرّاء...", color = Color(0xFF8A94A6), fontSize = 20.sp)
+                      } else if (reciters.isEmpty()) {
+                          Text("تعذّر تحميل القرّاء، تحقّق من الإنترنت.", color = Color(0xFFFF8A80), fontSize = 20.sp)
+                      } else {
+                          Row(Modifier.weight(1f)) {
+                              Column(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp)) {
+                                  SearchBox(q1, "ابحث عن قارئ...") { q1 = it }
+                                  LazyColumn {
+                                      items(shownReciters) { r -> Item(r.name, selected = r === sel) { sel = r } }
+                                  }
+                              }
+                              Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp)) {
+                                  SearchBox(q2, "ابحث عن سورة...") { q2 = it }
+                                  LazyColumn {
+                                      items(shownSurahs) { n -> Item("$n. ${SURAH[n - 1]}", selected = n == cur) { playSurah(n) } }
+                                  }
+                              }
+                          }
+                          Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                              Text(
+                                  (if (cur > 0) "${SURAH[cur - 1]} — ${sel?.name ?: ""}  " else "") + status,
+                                  color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f)
+                              )
+                              Pill("⏯") { QuranPlayer.toggle() }
+                              Spacer(Modifier.width(12.dp))
+                              Pill("⏹") { QuranPlayer.stop(); status = "" }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF2
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
@@ -30,3 +264,4 @@ jobs:
         run: |
           cp launcher/app/build/outputs/apk/debug/app-debug.apk HaiderTV.apk
           gh release create "v${{ github.run_number }}" HaiderTV.apk --title "Haider TV ${{ github.run_number }}" --notes "debug build"
+         
