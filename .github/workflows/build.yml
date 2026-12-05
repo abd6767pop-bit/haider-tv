@@ -25,19 +25,8 @@ jobs:
           sed -i 's/Color(0xFF111827)/Color(0xFF0D1119)/g; s/Color(0xFF05070C)/Color(0xFF080B11)/g' $D/MainActivity.kt
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />#' $M
           sed -i 's/Pill("القرآن") { onQuran() }/WifiIndicator()\n            Pill("القرآن") { onQuran() }/' $D/MainActivity.kt
-          python3 - <<'PY'
-          import pathlib, re
-
-          root = pathlib.Path("launcher/app/src/main/java")
-          for kt in root.rglob("*.kt"):
-              if kt.name == "Quran2.kt":
-                  continue
-              txt = kt.read_text(encoding="utf-8", errors="ignore")
-              new_txt = re.sub(r'\bQuranScreen\s*\(', 'QuranScreen2(', txt)
-              new_txt = re.sub(r'\bQuranScreen\s*\{', 'QuranScreen2 {', new_txt)
-              if new_txt != txt:
-                  kt.write_text(new_txt, encoding="utf-8")
-          PY
+          sed -i 's/QuranScreen { screen/QuranScreen2 { screen/' $D/MainActivity.kt
+          sed -i 's/QuranScreen(/QuranScreen2(/g' $D/MainActivity.kt
           cat > $D/Wifi.kt <<'EOF'
           package com.haider.tv.launcher
 
@@ -130,8 +119,6 @@ jobs:
           import androidx.compose.foundation.lazy.items
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.foundation.text.BasicTextField
-          import androidx.compose.material3.Slider
-          import androidx.compose.material3.SliderDefaults
           import androidx.compose.material3.Text
           import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
@@ -154,6 +141,21 @@ jobs:
           import androidx.compose.ui.unit.sp
           import kotlinx.coroutines.delay
 
+          private val SURAHS_LIST = listOf(
+              "الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس",
+              "هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
+              "الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
+              "لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
+              "فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
+              "الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
+              "الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
+              "نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
+              "التكوير","الإنفطار","المطففين","إنشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
+              "الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
+              "القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
+              "المسد","الإخلاص","الفلق","الناس"
+          )
+
           private fun formatTime(ms: Int): String {
               val totalSec = (ms / 1000).coerceAtLeast(0)
               val min = totalSec / 60
@@ -161,14 +163,44 @@ jobs:
               return "%02d:%02d".format(min, sec)
           }
 
-          fun norm(s: String): String = s
+          private fun normStr(s: String): String = s
               .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
               .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
               .replace('ى', 'ي').replace('ة', 'ه')
               .lowercase().trim()
 
           @Composable
-          fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
+          private fun RowItem(title: String, selected: Boolean, onClick: () -> Unit) {
+              var focused by remember { mutableStateOf(false) }
+              val shape = RoundedCornerShape(10.dp)
+              Box(
+                  Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 4.dp)
+                      .clip(shape)
+                      .background(
+                          when {
+                              focused -> Color(0xFF2563EB)
+                              selected -> Color(0x333B82F6)
+                              else -> Color(0x14FFFFFF)
+                          }
+                      )
+                      .border(
+                          width = if (focused || selected) 2.dp else 1.dp,
+                          color = if (focused) Color.White else if (selected) Color(0xFF60A5FA) else Color(0x22FFFFFF),
+                          shape = shape
+                      )
+                      .onFocusChanged { focused = it.isFocused }
+                      .focusable()
+                      .clickable { onClick() }
+                      .padding(horizontal = 16.dp, vertical = 12.dp)
+              ) {
+                  Text(title, color = Color.White, fontSize = 20.sp)
+              }
+          }
+
+          @Composable
+          private fun SearchBox(value: String, hint: String, onChange: (String) -> Unit) {
               var f by remember { mutableStateOf(false) }
               val shape = RoundedCornerShape(10.dp)
               Box(
@@ -191,7 +223,7 @@ jobs:
           }
 
           @Composable
-          fun ActionPill(label: String, onClick: () -> Unit) {
+          private fun ActionPill(label: String, onClick: () -> Unit) {
               var focused by remember { mutableStateOf(false) }
               val shape = RoundedCornerShape(999.dp)
               Box(
@@ -210,7 +242,7 @@ jobs:
           }
 
           @Composable
-          fun StraightBallSeekBar(
+          private fun StraightBallSeekBar(
               progress: Float,
               onSeek: (Float) -> Unit,
               onDraggingChange: (Boolean) -> Unit,
@@ -295,6 +327,17 @@ jobs:
               }
           }
 
+          private fun findMediaPlayer(): MediaPlayer? {
+              for (field in QuranPlayer.javaClass.declaredFields) {
+                  try {
+                      field.isAccessible = true
+                      val v = field.get(QuranPlayer)
+                      if (v is MediaPlayer) return v
+                  } catch (_: Exception) { }
+              }
+              return null
+          }
+
           @Composable
           fun QuranScreen2(onBack: () -> Unit) {
               BackHandler(onBack = onBack)
@@ -319,13 +362,7 @@ jobs:
 
               LaunchedEffect(cur, isSeeking) {
                   while (cur > 0) {
-                      val mp: MediaPlayer? = try {
-                          val f = QuranPlayer.javaClass.getDeclaredField("player")
-                          f.isAccessible = true
-                          f.get(QuranPlayer) as? MediaPlayer
-                      } catch (_: Exception) {
-                          null
-                      }
+                      val mp = findMediaPlayer()
                       if (mp != null) {
                           try {
                               val d = mp.duration
@@ -350,10 +387,7 @@ jobs:
                       val target = (durMs * clamped).toInt()
                       posMs = target
                       try {
-                          val f = QuranPlayer.javaClass.getDeclaredField("player")
-                          f.isAccessible = true
-                          val mp = f.get(QuranPlayer) as? MediaPlayer
-                          mp?.seekTo(target)
+                          findMediaPlayer()?.seekTo(target)
                       } catch (_: Exception) { }
                   }
               }
@@ -378,10 +412,10 @@ jobs:
                   }
               }
 
-              val shownReciters = reciters.filter { q1.isBlank() || norm(it.name).contains(norm(q1)) }
+              val shownReciters = reciters.filter { q1.isBlank() || normStr(it.name).contains(normStr(q1)) }
               val shownSurahs = (1..114).filter { n ->
                   (sel?.surahs.isNullOrEmpty() || n in sel!!.surahs) &&
-                      (q2.isBlank() || norm(SURAH[n - 1]).contains(norm(q2)) || n.toString() == q2.trim())
+                      (q2.isBlank() || normStr(SURAHS_LIST[n - 1]).contains(normStr(q2)) || n.toString() == q2.trim())
               }
 
               Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0D1119), Color.Black))).padding(40.dp)) {
@@ -397,20 +431,20 @@ jobs:
                               Column(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp)) {
                                   SearchBox(q1, "ابحث عن قارئ...") { q1 = it }
                                   LazyColumn {
-                                      items(shownReciters) { r -> Item(r.name, selected = r === sel) { sel = r } }
+                                      items(shownReciters) { r -> RowItem(r.name, selected = r === sel) { sel = r } }
                                   }
                               }
                               Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp)) {
                                   SearchBox(q2, "ابحث عن سورة...") { q2 = it }
                                   LazyColumn {
-                                      items(shownSurahs) { n -> Item("$n. ${SURAH[n - 1]}", selected = n == cur) { playSurah(n) } }
+                                      items(shownSurahs) { n -> RowItem("$n. ${SURAHS_LIST[n - 1]}", selected = n == cur) { playSurah(n) } }
                                   }
                               }
                           }
                           Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                   Text(
-                                      (if (cur > 0) "${SURAH[cur - 1]} — ${sel?.name ?: ""}  " else "") + status,
+                                      (if (cur > 0) "${SURAHS_LIST[cur - 1]} — ${sel?.name ?: ""}  " else "") + status,
                                       color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f)
                                   )
                                   ActionPill("⏮") { seekToFraction(0f) }
