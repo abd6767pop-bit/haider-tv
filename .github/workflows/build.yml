@@ -22,7 +22,7 @@ jobs:
           D=launcher/app/src/main/java/com/haider/tv/launcher
           M=launcher/app/src/main/AndroidManifest.xml
           sed -i '/import androidx.compose.ui.input.key.nativeKeyEvent/d' $D/MainActivity.kt
-          sed -i 's/Color(0xFF111827)/Color(0xFF0B0E14)/g; s/Color(0xFF05070C)/Color(0xFF020306)/g' $D/MainActivity.kt
+          sed -i 's/Color(0xFF111827)/Color(0xFF0D1119)/g; s/Color(0xFF05070C)/Color(0xFF080B11)/g' $D/MainActivity.kt
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />#' $M
           sed -i 's/Pill("القرآن") { onQuran() }/WifiIndicator()\n            Pill("القرآن") { onQuran() }/' $D/MainActivity.kt
           sed -i 's/QuranScreen { screen/QuranScreen2 { screen/' $D/MainActivity.kt
@@ -195,7 +195,7 @@ jobs:
                       (q2.isBlank() || norm(SURAH[n - 1]).contains(norm(q2)) || n.toString() == q2.trim())
               }
 
-              Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0B0E14), Color.Black))).padding(40.dp)) {
+              Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0D1119), Color.Black))).padding(40.dp)) {
                   Column {
                       Text("القرآن الكريم", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
                       Spacer(Modifier.padding(6.dp))
