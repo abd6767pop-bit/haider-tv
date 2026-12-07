@@ -26,68 +26,37 @@ jobs:
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />#' $M
           sed -i 's/Pill("القرآن") { onQuran() }/WifiIndicator()\n            Pill("القرآن") { onQuran() }/' $D/MainActivity.kt
           sed -i 's/QuranScreen { screen/QuranScreen2 { screen/' $D/MainActivity.kt
-          sed -i 's/Text(dateText, color = Color(0xFF8A94A6), fontSize = 20.sp)/Text(dateText, color = Color(0xFF8A94A6), fontSize = 20.sp)\n            Text("Abusabha", color = Color(0xFFE6EAF2), fontSize = 38.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = 3.sp, modifier = Modifier.padding(top = 4.dp))\n            CarIcon()/' $D/MainActivity.kt
-          cat > $D/Car.kt <<'EOF3'
+          sed -i 's/Text(dateText, color = Color(0xFF8A94A6), fontSize = 20.sp)/Text(dateText, color = Color(0xFF8A94A6), fontSize = 20.sp)\n            Text("Abusabha", color = Color(0xFFE6EAF2), fontSize = 38.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = 3.sp, modifier = Modifier.padding(top = 4.dp))\n            BrandLogo()/' $D/MainActivity.kt
+          P=$(ls *.png 2>/dev/null | head -1)
+          if [ -n "$P" ]; then
+          mkdir -p launcher/app/src/main/res/drawable-nodpi
+          cp "$P" launcher/app/src/main/res/drawable-nodpi/bmw.png
+          cat > $D/Brand.kt <<'EOF3'
           package com.haider.tv.launcher
 
-          import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.Image
           import androidx.compose.foundation.layout.padding
           import androidx.compose.foundation.layout.size
           import androidx.compose.runtime.Composable
           import androidx.compose.ui.Modifier
-          import androidx.compose.ui.geometry.Offset
-          import androidx.compose.ui.graphics.Color
-          import androidx.compose.ui.graphics.Path
-          import androidx.compose.ui.graphics.drawscope.Stroke
+          import androidx.compose.ui.res.painterResource
           import androidx.compose.ui.unit.dp
 
           @Composable
-          fun CarIcon() {
-              Canvas(Modifier.padding(top = 6.dp).size(width = 120.dp, height = 40.dp)) {
-                  val w = size.width
-                  val h = size.height
-                  val c = Color(0xFFE6EAF2)
-                  val dark = Color(0xFF0B0E14)
-                  val body = Path().apply {
-                      moveTo(w * 0.04f, h * 0.70f)
-                      lineTo(w * 0.08f, h * 0.52f)
-                      quadraticBezierTo(w * 0.10f, h * 0.45f, w * 0.20f, h * 0.42f)
-                      lineTo(w * 0.32f, h * 0.20f)
-                      quadraticBezierTo(w * 0.36f, h * 0.12f, w * 0.46f, h * 0.12f)
-                      lineTo(w * 0.64f, h * 0.12f)
-                      quadraticBezierTo(w * 0.74f, h * 0.14f, w * 0.80f, h * 0.40f)
-                      lineTo(w * 0.92f, h * 0.46f)
-                      quadraticBezierTo(w * 0.97f, h * 0.50f, w * 0.97f, h * 0.60f)
-                      lineTo(w * 0.96f, h * 0.70f)
-                      close()
-                  }
-                  drawPath(body, c)
-                  val win1 = Path().apply {
-                      moveTo(w * 0.35f, h * 0.40f)
-                      lineTo(w * 0.39f, h * 0.24f)
-                      lineTo(w * 0.47f, h * 0.24f)
-                      lineTo(w * 0.47f, h * 0.40f)
-                      close()
-                  }
-                  val win2 = Path().apply {
-                      moveTo(w * 0.51f, h * 0.40f)
-                      lineTo(w * 0.51f, h * 0.24f)
-                      lineTo(w * 0.62f, h * 0.24f)
-                      lineTo(w * 0.73f, h * 0.40f)
-                      close()
-                  }
-                  drawPath(win1, dark)
-                  drawPath(win2, dark)
-                  val r = h * 0.15f
-                  for (cx in listOf(w * 0.24f, w * 0.76f)) {
-                      val ctr = Offset(cx, h * 0.72f)
-                      drawCircle(dark, r * 1.35f, ctr)
-                      drawCircle(c, r, ctr, style = Stroke(width = 3f))
-                      drawCircle(c, r * 0.4f, ctr)
-                  }
-              }
+          fun BrandLogo() {
+              Image(painterResource(R.drawable.bmw), null, Modifier.padding(top = 8.dp).size(60.dp))
           }
           EOF3
+          else
+          cat > $D/Brand.kt <<'EOF3'
+          package com.haider.tv.launcher
+
+          import androidx.compose.runtime.Composable
+
+          @Composable
+          fun BrandLogo() { }
+          EOF3
+          fi
           cat > $D/Wifi.kt <<'EOF'
           package com.haider.tv.launcher
 
@@ -207,6 +176,8 @@ jobs:
               .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
               .replace('ى', 'ي').replace('ة', 'ه')
               .lowercase().trim()
+
+          fun disp(s: String): String = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
 
           fun fmt(ms: Int): String {
               val s = ms / 1000
@@ -433,19 +404,19 @@ jobs:
                               Column(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp)) {
                                   SearchBox(q1, "ابحث عن قارئ...") { q1 = it }
                                   LazyColumn {
-                                      items(shownReciters) { r -> Item(r.name, selected = r === sel) { sel = r } }
+                                      items(shownReciters) { r -> Item(disp(r.name), selected = r === sel) { sel = r } }
                                   }
                               }
                               Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp)) {
                                   SearchBox(q2, "ابحث عن سورة...") { q2 = it }
                                   LazyColumn {
-                                      items(shownSurahs) { n -> Item("$n. ${SURAH[n - 1]}", selected = n == cur) { playSurah(n) } }
+                                      items(shownSurahs) { n -> Item("$n. ${disp(SURAH[n - 1])}", selected = n == cur) { playSurah(n) } }
                                   }
                               }
                           }
                           Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
                               Text(
-                                  (if (cur > 0) "${SURAH[cur - 1]} — ${sel?.name ?: ""}  " else "") + status,
+                                  (if (cur > 0) "${disp(SURAH[cur - 1])} — ${disp(sel?.name ?: "")}  " else "") + status,
                                   color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f)
                               )
                               Column(Modifier.width(320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
