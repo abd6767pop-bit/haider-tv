@@ -448,6 +448,126 @@ jobs:
               }
           }
           EOF2
+          cat > $D/Ayah.kt <<'EOF4'
+          package com.haider.tv.launcher
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.platform.LocalLayoutDirection
+          import androidx.compose.ui.unit.LayoutDirection
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.withContext
+          import org.json.JSONObject
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          private fun isLetterAr(c: Char) = c in '\u0621'..'\u064A' || c == '\u0671'
+
+          private fun weightOf(w: String): Double = (w.count { isLetterAr(it) }.coerceAtLeast(1) + 1).toDouble()
+
+          private fun arDigits(n: Int): String {
+              val d = "٠١٢٣٤٥٦٧٨٩"
+              return n.toString().map { d[it - '0'] }.joinToString("")
+          }
+
+          suspend fun fetchAyahWords(s: Int): List<List<String>> = withContext(Dispatchers.IO) {
+              try {
+                  val con = URL("https://api.alquran.cloud/v1/surah/$s/quran-uthmani").openConnection() as HttpURLConnection
+                  con.connectTimeout = 10000
+                  con.readTimeout = 15000
+                  val arr = JSONObject(con.inputStream.bufferedReader().use { it.readText() })
+                      .getJSONObject("data").getJSONArray("ayahs")
+                  val out = ArrayList<List<String>>()
+                  for (i in 0 until arr.length()) {
+                      var w = arr.getJSONObject(i).getString("text").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                      if (i == 0 && s != 1 && s != 9 && w.size > 4 && w[0].filter { isLetterAr(it) } == "بسم") w = w.drop(4)
+                      out.add(w)
+                  }
+                  out
+              } catch (e: Exception) {
+                  emptyList()
+              }
+          }
+
+          @Composable
+          fun AyahBar(surah: Int, label: String, modifier: Modifier) {
+              var words by remember(surah) { mutableStateOf<List<List<String>>>(emptyList()) }
+              var pos by remember { mutableStateOf(0) }
+              var dur by remember { mutableStateOf(0) }
+
+              LaunchedEffect(surah) {
+                  words = if (surah > 0) fetchAyahWords(surah) else emptyList()
+              }
+              LaunchedEffect(Unit) {
+                  while (true) {
+                      pos = QP.pos()
+                      dur = QP.dur()
+                      delay(150)
+                  }
+              }
+
+              val ends = remember(words) {
+                  val l = ArrayList<Double>()
+                  var acc = 0.0
+                  for (ay in words) {
+                      for (w in ay) { acc += weightOf(w); l.add(acc) }
+                      acc += 3.0
+                  }
+                  l
+              }
+
+              var ayah = 0
+              var wi = 0
+              var shown = false
+              if (words.isNotEmpty() && dur > 0 && ends.isNotEmpty()) {
+                  val t = pos.toDouble() / dur * ends.last()
+                  var k = ends.indexOfFirst { it >= t }
+                  if (k < 0) k = ends.size - 1
+                  var rem = k
+                  for (i in words.indices) {
+                      if (rem < words[i].size) { ayah = i; wi = rem; break }
+                      rem -= words[i].size
+                  }
+                  shown = words[ayah].isNotEmpty()
+              }
+
+              Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                  Text(label, color = Color.White, fontSize = 20.sp)
+                  if (shown) {
+                      val ay = words[ayah]
+                      val start = (wi / 2) * 2
+                      Spacer(Modifier.width(16.dp))
+                      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              Text("﴿" + arDigits(ayah + 1) + "﴾", color = Color(0xFF7FA8FF), fontSize = 22.sp)
+                              Spacer(Modifier.width(12.dp))
+                              for (j in start until minOf(start + 2, ay.size)) {
+                                  Text(ay[j], color = if (j == wi) Color(0xFF34D17A) else Color.White, fontSize = 28.sp)
+                                  Spacer(Modifier.width(10.dp))
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF4
+          python3 - <<'PY'
+          import re
+          p = 'launcher/app/src/main/java/com/haider/tv/launcher/Quran2.kt'
+          s = open(p, encoding='utf-8').read()
+          pat = re.compile(r'Text\(\s*\(if \(cur > 0\).*?modifier = Modifier\.weight\(1f\)\s*\)', re.S)
+          new = 'AyahBar(cur, (if (cur > 0) "${disp(SURAH[cur - 1])} — ${disp(sel?.name ?: "")}  " else "") + status, Modifier.weight(1f))'
+          s2, n = pat.subn(lambda m: new, s, count=1)
+          print('ayah patch applied:', n)
+          open(p, 'w', encoding='utf-8').write(s2)
+          PY
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
